@@ -72,7 +72,7 @@ function AuthScreen({ auth, mode, setMode }) {
       <form className="auth-card" onSubmit={submit} aria-labelledby="auth-title">
         <Mark className="auth-mark" />
         <h1 id="auth-title">{signingIn ? 'Sign in to VYRON AI' : 'Create your VYRON AI account'}</h1>
-        <p>{signingIn ? 'Welcome back. Your workspace is private to you.' : 'One account keeps your tasks and chats yours alone.'}</p>
+        <p>{signingIn ? 'Welcome back. Sign in to continue to VYRON AI.' : 'Create an account to get started with VYRON AI.'}</p>
         {auth.notice && <p className="auth-notice" role="status">{auth.notice}</p>}
         {error && <p className="auth-error" role="alert">{error}</p>}
         <label className="auth-field">
@@ -99,7 +99,7 @@ function AuthScreen({ auth, mode, setMode }) {
           onClick={() => { setMode(signingIn ? 'signup' : 'signin'); setLocalError(''); auth.setNotice('') }}>
           {signingIn ? 'New here? Create an account' : 'Already have an account? Sign in'}
         </button>
-        <p className="auth-legal">Your data is private and visible only to your account.</p>
+        <p className="auth-legal">Your account protects access to this workspace. Chat history is managed by Botpress in this browser and is not yet isolated between accounts.</p>
       </form>
     </div>
   )
@@ -248,29 +248,29 @@ function InstallDialog({ installed, closeGuide }) {
   )
 }
 
-export default function App() {
-  const auth = useAuth()
-  const [authMode, setAuthMode] = useState('signin')
+function ConfigErrorScreen({ message }) {
+  return (
+    <div className="auth-screen">
+      <div className="auth-card" role="alert">
+        <Mark className="auth-mark" />
+        <h1>VYRON AI needs setup</h1>
+        <p className="auth-error">{message}</p>
+        <p className="auth-legal">Configure the required public Supabase environment variables and restart the app.</p>
+      </div>
+    </div>
+  )
+}
+
+function AuthenticatedWorkspace({ auth, theme, setTheme, resolvedTheme }) {
   const [page, setPage] = useState(currentPage)
-  const [theme, setTheme] = useState('dark')
   const [online, setOnline] = useState(() => navigator.onLine)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuButton = useRef(null)
   const closeButton = useRef(null)
   const desktop = useMediaQuery('(min-width: 761px)')
-  const systemDark = useMediaQuery('(prefers-color-scheme: dark)')
-  const resolvedTheme = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme
   const chat = useBotpress(resolvedTheme)
   const { install, installed, showGuide, closeGuide } = useInstall()
   const chatEnabled = online && chat.status === 'ready' && !chat.busy
-  const signedIn = Boolean(auth.session)
-
-  if (auth.loading) {
-    return <div className="auth-screen" role="status" aria-label="Loading VYRON AI" />
-  }
-  if (!signedIn) {
-    return <AuthScreen auth={auth} mode={authMode} setMode={setAuthMode} />
-  }
 
   useEffect(() => {
     const updateNetwork = () => setOnline(navigator.onLine)
@@ -284,11 +284,6 @@ export default function App() {
       window.removeEventListener('hashchange', updatePage)
     }
   }, [])
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = resolvedTheme
-    document.querySelector('meta[name="theme-color"]').content = resolvedTheme === 'dark' ? '#080d16' : '#eff5fb'
-  }, [resolvedTheme])
 
   useEffect(() => {
     if (page === 'history' && online) chat.refreshHistory()
@@ -399,5 +394,43 @@ export default function App() {
       </main>
       {showGuide && <InstallDialog installed={installed} closeGuide={closeGuide} />}
     </div>
+  )
+}
+
+export default function App() {
+  const auth = useAuth()
+  const [authMode, setAuthMode] = useState('signin')
+  const [theme, setTheme] = useState('dark')
+  const systemDark = useMediaQuery('(prefers-color-scheme: dark)')
+  const resolvedTheme = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolvedTheme
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.content = resolvedTheme === 'dark' ? '#080d16' : '#eff5fb'
+  }, [resolvedTheme])
+
+  if (!auth.configured) {
+    return <ConfigErrorScreen message={auth.authError} />
+  }
+  if (auth.loading) {
+    return (
+      <div className="auth-screen" role="status" aria-label="Loading VYRON AI">
+        <Loader2 className="auth-spinner" size={28} aria-hidden="true" />
+      </div>
+    )
+  }
+  if (!auth.session) {
+    return <AuthScreen auth={auth} mode={authMode} setMode={setAuthMode} />
+  }
+
+  return (
+    <AuthenticatedWorkspace
+      key={auth.session.user?.id || 'authenticated'}
+      auth={auth}
+      theme={theme}
+      setTheme={setTheme}
+      resolvedTheme={resolvedTheme}
+    />
   )
 }

@@ -128,10 +128,12 @@ export function useBotpress(theme) {
   }, [])
 
   useEffect(() => {
+    const host = target.current
+    if (!host) return undefined
     const controller = new AbortController()
     const mountTarget = document.createElement('div')
     mountTarget.className = 'botpress-mount'
-    target.current.append(mountTarget)
+    host.append(mountTarget)
     let mountedWidget
     let stopListening = []
     let historyTimer

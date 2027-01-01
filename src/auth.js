@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase } from './lib/supabase.js'
+import { isSupabaseConfigured, supabase, supabaseConfigError } from './lib/supabase.js'
 
 const genericError = 'Something went wrong. Please try again.'
 
@@ -16,18 +16,22 @@ function readableError(error) {
 
 export function useAuth() {
   const [session, setSession] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(isSupabaseConfigured)
   const [busy, setBusy] = useState(false)
-  const [authError, setAuthError] = useState('')
+  const [authError, setAuthError] = useState(supabaseConfigError)
   const [notice, setNotice] = useState('')
 
   useEffect(() => {
+    if (!supabase) return undefined
     let cancelled = false
     supabase.auth.getSession()
       .then(({ data, error }) => {
         if (cancelled) return
         if (error) setAuthError(readableError(error))
         setSession(data?.session ?? null)
+      })
+      .catch((error) => {
+        if (!cancelled) setAuthError(readableError(error))
       })
       .finally(() => { if (!cancelled) setLoading(false) })
 
@@ -44,6 +48,7 @@ export function useAuth() {
   }, [])
 
   async function signUp(email, password) {
+    if (!supabase) return { ok: false, error: supabaseConfigError }
     setBusy(true)
     setAuthError('')
     setNotice('')
@@ -61,6 +66,7 @@ export function useAuth() {
   }
 
   async function signIn(email, password) {
+    if (!supabase) return { ok: false, error: supabaseConfigError }
     setBusy(true)
     setAuthError('')
     setNotice('')
@@ -74,6 +80,10 @@ export function useAuth() {
   }
 
   async function signOut() {
+    if (!supabase) {
+      setAuthError(supabaseConfigError)
+      return
+    }
     setBusy(true)
     setAuthError('')
     setNotice('')
@@ -82,5 +92,16 @@ export function useAuth() {
     if (error) setAuthError(readableError(error))
   }
 
-  return { session, loading, busy, authError, notice, signUp, signIn, signOut, setNotice }
+  return {
+    session,
+    loading,
+    busy,
+    authError,
+    notice,
+    configured: isSupabaseConfigured,
+    signUp,
+    signIn,
+    signOut,
+    setNotice,
+  }
 }
