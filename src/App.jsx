@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowDownToLine, ArrowRight, ArrowUp, BookOpen, ChevronLeft, CodeXml, Download,
-  History, Lightbulb, Loader2, Lock, LogOut, Mail, Menu, MessageSquare,
+  History, Lightbulb, ListTodo, Loader2, Lock, LogOut, Mail, Menu, MessageSquare,
   MessageSquarePlus, Monitor, Moon, PenLine, Plus, Search, Settings, Sun, Wifi, WifiOff, X,
 } from 'lucide-react'
 import { useAuth } from './auth.js'
 import { useBotpress } from './botpress.js'
+import { useTasks } from './tasks.js'
+import TasksPage from './TasksPage.jsx'
 import { useInstall } from './useInstall.js'
 
 const suggestions = [
@@ -29,6 +31,7 @@ const waveCdn = '/.netlify/images?url=/img/wave.webp&w=1440&fm=webp'
 function currentPage() {
   if (window.location.hash === '#settings') return 'settings'
   if (window.location.hash === '#history') return 'history'
+  if (window.location.hash === '#tasks') return 'tasks'
   return 'chat'
 }
 
@@ -269,8 +272,10 @@ function AuthenticatedWorkspace({ auth, theme, setTheme, resolvedTheme }) {
   const closeButton = useRef(null)
   const desktop = useMediaQuery('(min-width: 761px)')
   const chat = useBotpress(resolvedTheme)
+  const tasks = useTasks(auth.session.user?.id)
   const { install, installed, showGuide, closeGuide } = useInstall()
   const chatEnabled = online && chat.status === 'ready' && !chat.busy
+  const activeTaskCount = tasks.counts.open + tasks.counts.in_progress
 
   useEffect(() => {
     const updateNetwork = () => setOnline(navigator.onLine)
@@ -288,6 +293,10 @@ function AuthenticatedWorkspace({ auth, theme, setTheme, resolvedTheme }) {
   useEffect(() => {
     if (page === 'history' && online) chat.refreshHistory()
   }, [page, online, chat.refreshHistory])
+
+  useEffect(() => {
+    if (page === 'tasks' && online) void tasks.refreshTasks()
+  }, [page, online, tasks.refreshTasks])
 
   function closeMenu() {
     setMenuOpen(false)
@@ -335,6 +344,11 @@ function AuthenticatedWorkspace({ auth, theme, setTheme, resolvedTheme }) {
         <button className="new-chat" type="button" disabled={!chatEnabled} onClick={() => openConversation()}>
           <Plus size={19} strokeWidth={2} aria-hidden="true" /><span>New chat</span>
         </button>
+        <a className="sidebar-link sidebar-tasks-link" aria-current={page === 'tasks' ? 'page' : undefined} href="#tasks" onClick={closeMenu}>
+          <ListTodo size={18} aria-hidden="true" />
+          <span>Tasks</span>
+          {activeTaskCount > 0 && <span className="sidebar-count">{activeTaskCount}</span>}
+        </a>
         <nav className="sidebar-history" aria-label="Chat history">
           <a className="sidebar-history-title" aria-current={page === 'history' ? 'page' : undefined} href="#history" onClick={closeMenu}>
             <span><History size={16} aria-hidden="true" /> Chat history</span><ArrowRight size={14} aria-hidden="true" />
@@ -362,8 +376,8 @@ function AuthenticatedWorkspace({ auth, theme, setTheme, resolvedTheme }) {
         <header className="topbar">
           <div className="topbar-leading">
             <button ref={menuButton} type="button" className="icon-button mobile-toggle" aria-label="Open navigation" aria-controls="app-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={21} /></button>
-            {page === 'chat' ? <MessageSquarePlus size={19} className="page-icon" aria-hidden="true" /> : page === 'history' ? <History size={19} className="page-icon" aria-hidden="true" /> : <Settings size={19} className="page-icon" aria-hidden="true" />}
-            <span>{page === 'chat' ? 'Chat' : page === 'history' ? 'Chat history' : 'Settings'}</span>
+            {page === 'chat' ? <MessageSquarePlus size={19} className="page-icon" aria-hidden="true" /> : page === 'tasks' ? <ListTodo size={19} className="page-icon" aria-hidden="true" /> : page === 'history' ? <History size={19} className="page-icon" aria-hidden="true" /> : <Settings size={19} className="page-icon" aria-hidden="true" />}
+            <span>{page === 'chat' ? 'Chat' : page === 'tasks' ? 'Tasks' : page === 'history' ? 'Chat history' : 'Settings'}</span>
           </div>
           <ConnectionBadge online={online} />
         </header>
@@ -389,6 +403,7 @@ function AuthenticatedWorkspace({ auth, theme, setTheme, resolvedTheme }) {
           <p className="chat-note">VYRON AI can make mistakes. Double-check important information.</p>
         </section>
 
+        {page === 'tasks' && <TasksPage tasks={tasks} online={online} />}
         {page === 'history' && <HistoryPage chat={chat} chatEnabled={chatEnabled} online={online} onSelect={openConversation} />}
         {page === 'settings' && <SettingsPage theme={theme} changeTheme={setTheme} install={install} installed={installed} online={online} auth={auth} userEmail={auth.session?.user?.email} />}
       </main>
