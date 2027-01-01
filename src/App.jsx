@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowDownToLine, ArrowRight, ArrowUp, BookOpen, ChevronLeft, CodeXml, Download,
-  History, Lightbulb, Menu, MessageSquare, MessageSquarePlus, Monitor, Moon, PenLine,
-  Plus, Search, Settings, Sun, Wifi, WifiOff, X,
+  History, Lightbulb, Loader2, Lock, LogOut, Mail, Menu, MessageSquare,
+  MessageSquarePlus, Monitor, Moon, PenLine, Plus, Search, Settings, Sun, Wifi, WifiOff, X,
 } from 'lucide-react'
+import { useAuth } from './auth.js'
 import { useBotpress } from './botpress.js'
 import { useInstall } from './useInstall.js'
 
@@ -41,6 +42,67 @@ function useMediaQuery(query) {
     return () => media.removeEventListener('change', update)
   }, [query])
   return matches
+}
+
+function AuthScreen({ auth, mode, setMode }) {
+  const emailInput = useRef(null)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [localError, setLocalError] = useState('')
+  const signingIn = mode === 'signin'
+
+  useEffect(() => { emailInput.current?.focus() }, [])
+
+  function submit(event) {
+    event.preventDefault()
+    if (auth.busy) return
+    const nextError = !email.includes('@') ? 'Enter a valid email address.'
+      : password.length < 6 ? 'Your password must be at least 6 characters.' : ''
+    setLocalError(nextError)
+    if (nextError) return
+    void (signingIn ? auth.signIn(email, password) : auth.signUp(email, password))
+      .then((result) => {
+        if (!result.ok) setLocalError(result.error)
+      })
+  }
+
+  const error = localError || auth.authError
+  return (
+    <div className="auth-screen">
+      <form className="auth-card" onSubmit={submit} aria-labelledby="auth-title">
+        <Mark className="auth-mark" />
+        <h1 id="auth-title">{signingIn ? 'Sign in to VYRON AI' : 'Create your VYRON AI account'}</h1>
+        <p>{signingIn ? 'Welcome back. Your workspace is private to you.' : 'One account keeps your tasks and chats yours alone.'}</p>
+        {auth.notice && <p className="auth-notice" role="status">{auth.notice}</p>}
+        {error && <p className="auth-error" role="alert">{error}</p>}
+        <label className="auth-field">
+          <span>Email</span>
+          <span className="auth-input-wrap"><Mail size={16} aria-hidden="true" />
+            <input ref={emailInput} type="email" autoComplete="email" required value={email}
+              placeholder="you@example.com" disabled={auth.busy}
+              onChange={(event) => setEmail(event.target.value)} />
+          </span>
+        </label>
+        <label className="auth-field">
+          <span>Password</span>
+          <span className="auth-input-wrap"><Lock size={16} aria-hidden="true" />
+            <input type="password" autoComplete={signingIn ? 'current-password' : 'new-password'} required
+              minLength={6} value={password} placeholder="At least 6 characters"
+              disabled={auth.busy} onChange={(event) => setPassword(event.target.value)} />
+          </span>
+        </label>
+        <button className="auth-submit" type="submit" disabled={auth.busy}>
+          {auth.busy && <Loader2 className="auth-spinner" size={17} aria-hidden="true" />}
+          {signingIn ? 'Sign in' : 'Create account'}
+        </button>
+        <button className="auth-switch" type="button" disabled={auth.busy}
+          onClick={() => { setMode(signingIn ? 'signup' : 'signin'); setLocalError(''); auth.setNotice('') }}>
+          {signingIn ? 'New here? Create an account' : 'Already have an account? Sign in'}
+        </button>
+        <p className="auth-legal">Your data is private and visible only to your account.</p>
+      </form>
+    </div>
+  )
 }
 
 function Mark({ className = '' }) {
@@ -125,7 +187,7 @@ function HistoryPage({ chat, chatEnabled, online, onSelect }) {
   )
 }
 
-function SettingsPage({ theme, changeTheme, install, installed, online }) {
+function SettingsPage({ theme, changeTheme, install, installed, online, auth, userEmail }) {
   return (
     <div className="subpage">
       <a className="back-link" href="#chat"><ChevronLeft size={17} aria-hidden="true" /> Back to chat</a>
@@ -148,6 +210,12 @@ function SettingsPage({ theme, changeTheme, install, installed, online }) {
       <section className="settings-block settings-row" aria-labelledby="connection-heading">
         <div><h2 id="connection-heading">Connection</h2><p>Botpress needs an internet connection to respond.</p></div>
         <ConnectionBadge online={online} />
+      </section>
+      <section className="settings-block settings-row" aria-labelledby="account-heading">
+        <div><h2 id="account-heading">Account</h2><p>Signed in as {userEmail || 'unknown user'}.</p></div>
+        <button className="control-button" type="button" disabled={auth.busy} onClick={auth.signOut}>
+          <LogOut size={17} aria-hidden="true" /> Sign out
+        </button>
       </section>
     </div>
   )
@@ -181,6 +249,8 @@ function InstallDialog({ installed, closeGuide }) {
 }
 
 export default function App() {
+  const auth = useAuth()
+  const [authMode, setAuthMode] = useState('signin')
   const [page, setPage] = useState(currentPage)
   const [theme, setTheme] = useState('dark')
   const [online, setOnline] = useState(() => navigator.onLine)
@@ -193,6 +263,14 @@ export default function App() {
   const chat = useBotpress(resolvedTheme)
   const { install, installed, showGuide, closeGuide } = useInstall()
   const chatEnabled = online && chat.status === 'ready' && !chat.busy
+  const signedIn = Boolean(auth.session)
+
+  if (auth.loading) {
+    return <div className="auth-screen" role="status" aria-label="Loading VYRON AI" />
+  }
+  if (!signedIn) {
+    return <AuthScreen auth={auth} mode={authMode} setMode={setAuthMode} />
+  }
 
   useEffect(() => {
     const updateNetwork = () => setOnline(navigator.onLine)
@@ -317,7 +395,7 @@ export default function App() {
         </section>
 
         {page === 'history' && <HistoryPage chat={chat} chatEnabled={chatEnabled} online={online} onSelect={openConversation} />}
-        {page === 'settings' && <SettingsPage theme={theme} changeTheme={setTheme} install={install} installed={installed} online={online} />}
+        {page === 'settings' && <SettingsPage theme={theme} changeTheme={setTheme} install={install} installed={installed} online={online} auth={auth} userEmail={auth.session?.user?.email} />}
       </main>
       {showGuide && <InstallDialog installed={installed} closeGuide={closeGuide} />}
     </div>
